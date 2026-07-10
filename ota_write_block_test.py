@@ -15,6 +15,18 @@ CMD_WRITE_BLOCK = 0xA3
 RSP_ACK = 0x79
 
 
+def crc16_ccitt(data: bytes) -> int:
+    crc = 0xFFFF
+    for b in data:
+        crc ^= b << 8
+        for _ in range(8):
+            if crc & 0x8000:
+                crc = ((crc << 1) ^ 0x1021) & 0xFFFF
+            else:
+                crc = (crc << 1) & 0xFFFF
+    return crc
+
+
 def expect_ack(ser, action):
     data = ser.read(1)
     if data != bytes([RSP_ACK]):
@@ -46,10 +58,13 @@ def main():
             0xDD, 0xEE, 0x12, 0x34,
         ])
 
+        body = struct.pack("<I", address)
+        body += struct.pack("<H", len(payload))
+        body += payload
+
         packet = bytes([CMD_WRITE_BLOCK])
-        packet += struct.pack("<I", address)
-        packet += struct.pack("<H", len(payload))
-        packet += payload
+        packet += body
+        packet += struct.pack("<H", crc16_ccitt(body))
 
         ser.write(packet)
         expect_ack(ser, f"WRITE_BLOCK 0x{address:08X}, {len(payload)} bytes")
